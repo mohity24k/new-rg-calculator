@@ -86,6 +86,13 @@ with st.expander("Start from an example, a saved reaction or a PDF", expanded=ss
                 st.markdown(f"**{len(rx)} reaction record(s) found** in {exr['seconds']:.0f} s"
                             + (f"; {exr['failed_requests']} of {exr['requests']} requests failed, so some pages "
                                "are missing" if exr["failed_requests"] else "") + ".")
+                with st.expander("What the model returned (for checking extraction problems)"):
+                    st.caption("The raw answer of the extraction model for each part of the document, before the app "
+                               "checks it. Useful when a reaction, a product or an amount is missing.")
+                    for k, ans in enumerate(exr.get("answers") or []):
+                        st.markdown(f"**Part {k + 1}:** page(s) {', '.join(map(str, ans['pages']))}, sent as "
+                                    f"{ans['mode']}{' (table)' if ans['kind'] == 'table' else ''}")
+                        st.code(ans["text"][:20000] if ans["ok"] else ans["error"], language="json")
                 if not rx:
                     st.warning("No reaction procedure was found on these pages. Check the page range.")
                 else:

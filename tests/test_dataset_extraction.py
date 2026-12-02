@@ -391,3 +391,43 @@ def test_scanned_page_is_sent_as_an_image():
     infos, units, _ = pages.plan_paper(doc.tobytes(), CFG)
     assert infos[0].label == "scanned"
     assert [(u.kind, u.mode) for u in units] == [("procedure", "image")]
+
+
+# --- schema 2: the product is a required field of the answer ---------------------------------------
+
+def test_answer_format_requires_a_product_before_the_components():
+    props = list(sc.REACTION_SCHEMA["properties"])
+    assert "product" in sc.REACTION_SCHEMA["required"]
+    assert props.index("product") < props.index("components")       # the model writes the product first
+    assert "heading" in sc.PROCEDURE_PROMPT and "title compound" in sc.PROCEDURE_PROMPT
+
+
+def test_product_field_is_merged_into_the_components():
+    def rxn(product, comps):
+        return sc.reactions_from_answer({"reactions": [{"product": product, "components": comps, "conditions": {}}]})[0]
+
+    reactant = {"name": "4-chloro-3-methoxyaniline", "role": "reactant", "quantity": 0.1, "unit": "mmol"}
+    # 1. the model filled only the product field: the product is added
+    r = rxn({"name": "tert-butyl 3-carbamoylpiperidine-1-carboxylate", "quantity": 0.139, "unit": "g", "mmol": 0.377},
+            [reactant])
+    prods = [c for c in r["components"] if c["role"] == "product"]
+    assert len(prods) == 1 and prods[0]["quantity"] == 0.139 and prods[0]["unit"] == "g" and prods[0]["mmol"] == 0.377
+    # 2. component "title compound" without amount + named product field: name and amount are filled in
+    r = rxn({"name": "4-phenyltoluene", "quantity": 80, "unit": "mg", "mmol": None},
+            [{"name": "title compound", "role": "product", "quantity": None, "unit": None}, reactant])
+    prods = [c for c in r["components"] if c["role"] == "product"]
+    assert [(p["name"], p["quantity"], p["unit"], p["generic"]) for p in prods] == [("4-phenyltoluene", 80, "mg", False)]
+    # 3. both given and consistent: no duplicate product
+    r = rxn({"name": "4-phenyltoluene", "quantity": 80, "unit": "mg", "mmol": None},
+            [{"name": "4-phenyltoluene", "role": "product", "quantity": 80, "unit": "mg"}, reactant])
+    assert sum(c["role"] == "product" for c in r["components"]) == 1
+    # 4. no isolated amount printed: the product is kept without an amount (nothing invented)
+    r = rxn({"name": "biphenyl methyl ketone", "quantity": None, "unit": None, "mmol": None}, [reactant])
+    p = next(c for c in r["components"] if c["role"] == "product")
+    assert p["quantity"] is None and p["mmol"] is None
+    # 5. empty product field (e.g. a general procedure) or an old answer without the field: unchanged
+    assert not any(c["role"] == "product" for c in rxn({"name": None, "quantity": None, "unit": None, "mmol": None},
+                                                       [reactant])["components"])
+    old = sc.reactions_from_answer({"reactions": [{"components": [reactant], "conditions": {}}]})[0]
+    assert [c["name"] for c in old["components"]] == ["4-chloro-3-methoxyaniline"]
+    assert sc.is_generic("title compound") and sc.is_generic("the desired product") and not sc.is_generic("benzyl alcohol")

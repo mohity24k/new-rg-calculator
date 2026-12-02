@@ -188,6 +188,8 @@ def test_extraction_flow_with_a_stub_server(monkeypatch):
         assert stub.calls == 1                                      # the introduction page is not sent
         sel = next(s for s in at.selectbox if s.label == "Reaction to review")
         assert len(sel.options) == 2 and any("inherited from general procedure" in w.value for w in at.warning)
+        assert any(e.label.startswith("What the model returned") for e in at.expander)
+        assert any("4-methylbiphenyl" in c.value for c in at.code)          # the raw answer is shown
         button(at, "Put this reaction into the form for review").click().run()
         assert any("extracted from a PDF by a model" in w.value and "si.pdf" in w.value for w in at.warning)
         assert at.session_state["reaction"] is None                 # nothing is scored before the review
