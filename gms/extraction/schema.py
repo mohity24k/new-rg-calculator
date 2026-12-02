@@ -28,7 +28,7 @@ from typing import Optional
 
 from gms.chem import names, structure, units
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"   # 2: required top-level "product" object
 
 MODEL_ROLES = ["reactant", "reagent", "catalyst", "base", "additive", "reaction_solvent",
                "workup", "purification", "product", "ignore"]
@@ -67,19 +67,26 @@ CONDITIONS_SCHEMA = {
     "required": ["temperature_c", "reflux", "time_h", "atmosphere", "activation"],
 }
 
+PRODUCT_SCHEMA = {
+    "type": "object",
+    "properties": {"name": _STR, "quantity": _NUM, "unit": _STR, "mmol": _NUM},
+    "required": ["name", "quantity", "unit", "mmol"],
+}
+
 REACTION_SCHEMA = {
     "type": "object",
     "properties": {
         "label": _STR,
         "procedure_label": _STR,
         "follows_procedure": _STR,
+        "product": PRODUCT_SCHEMA,
         "components": {"type": "array", "items": COMPONENT_SCHEMA},
         "yield_percent": _NUM,
         "conditions": CONDITIONS_SCHEMA,
         "workup": {"type": "array", "items": {"type": "string"}},
         "purification": _STR,
     },
-    "required": ["label", "procedure_label", "follows_procedure", "components", "yield_percent",
+    "required": ["label", "procedure_label", "follows_procedure", "product", "components", "yield_percent",
                  "conditions", "workup", "purification"],
 }
 
@@ -136,7 +143,8 @@ PROCEDURE_PROMPT = f"""You are an expert chemical-literature parser. You are giv
 supporting information. Extract EVERY reaction procedure in it, with the quantities actually used and obtained.
 
 Return JSON only: {{"reactions": [ ... ]}}. Each reaction has:
-label, procedure_label, follows_procedure, components [{{name, role, quantity, unit, mmol, equivalents}}],
+label, procedure_label, follows_procedure, product {{name, quantity, unit, mmol}},
+components [{{name, role, quantity, unit, mmol, equivalents}}],
 yield_percent, conditions {{temperature_c, reflux, time_h, atmosphere, activation}}, workup [steps], purification.
 
 Rules:
@@ -145,6 +153,12 @@ Rules:
 - A general procedure ("General Procedure A", "GP2", "Method B", "Typical procedure") is its own reaction:
   procedure_label = its label (e.g. "A"); keep generic names as written (e.g. "aryl bromide").
 - A product made "following General Procedure A": follows_procedure = "A"; list only what is printed for it.
+- product: ALWAYS fill it for a reaction that makes a compound. name = the full chemical name of the
+  product. In supporting information the name is usually the heading just above the procedure, and the
+  text then says "title compound" or "the product": use the heading name, not "title compound" and not
+  the compound number. quantity / unit / mmol = the isolated amount as printed (e.g. 0.139 g, 0.377 mmol).
+  If no isolated amount is printed (crude product, amount only in a figure), use null.
+  Also list the product in components with role "product".
 - quantity = ONE number as printed, unit = its unit (g, mg, mL, uL, mmol, mol, equiv, mol%).
   For "3 x 20 mL" write 60. mmol = the mmol amount if it is also printed, else null.
 - time_h in hours (overnight = 16). temperature_c in degrees C; reflux = true if heated at reflux.
@@ -208,6 +222,7 @@ _GENERIC_RE = re.compile(
     r"^(amine|aldehyde|ketone|alcohol|carboxylic acid|acid|boronic acid|halide|alkene|alkyne|olefin|"
     r"ester|amide|nitrile|thiol|phenol|indole|imine|substrate|starting material|product|"
     r"compound|reagent|catalyst|solvent|base)s?$|"
+    r"^(the\s+)?(title|desired|target|crude)\s+(compound|product|material)$|"   # "title compound"
     r"^(compound\s+)?\(?\d{1,3}[a-z]{0,2}\)?$|"           # "1a", "(3)", "compound 2b"
     r"^(substrate|product|compound)\s+\(?\d{1,3}[a-z]{0,2}\)?$", re.I)
 
@@ -322,11 +337,32 @@ def _steps(x) -> list[str]:
     return [s for s in (units.text(i) for i in items) if s]
 
 
+def _product_from_field(p, comps: list[dict]) -> None:
+    """Merge the top-level "product" object (schema 2) into the component list: add the product if the
+    model did not list it as a component, or fill in its amount if the component has none."""
+    if not isinstance(p, dict) or not units.text(p.get("name")):
+        return
+    c = normalize_component({**p, "role": "product"})
+    if c is None:
+        return
+    c["role"], c["stage"] = "product", "reaction"          # an aqueous-sounding name must not turn it into water
+    existing = [x for x in comps if x["role"] == "product"]
+    if not existing:
+        comps.append(c)
+        return
+    x = existing[0]
+    if x["quantity"] is None and c["quantity"] is not None:
+        x.update(quantity=c["quantity"], unit=c["unit"], mmol=c["mmol"])
+    if x["generic"] and not c["generic"]:                    # "title compound" -> the heading name
+        x.update(name=c["name"], generic=False)
+
+
 def normalize_reaction(raw: dict) -> Optional[dict]:
     """One reaction object from the model -> record without source info (added by the pipeline)."""
     if not isinstance(raw, dict):
         return None
     comps = _merge_components([c for c in (normalize_component(x) for x in raw.get("components") or []) if c])
+    _product_from_field(raw.get("product"), comps)
     cond_raw = raw.get("conditions")
     workup = _steps(raw.get("workup", (cond_raw or {}).get("workup") if isinstance(cond_raw, dict) else None))
     purification = units.text(raw.get("purification"))

@@ -152,5 +152,8 @@ def extract(pdf: bytes, file: str, first_page: int, last_page: int,
     reactions = [enrich.enrich_reaction(r, cfg) for r in out["reactions"]]
     reactions.sort(key=lambda r: r.get("record_type") == "general_procedure")
     failed = sum(1 for u in out["results"] if not u["ok"])
+    answers = [{"pages": u["pages"], "kind": u["kind"], "mode": u["mode"], "ok": r["ok"],
+                "text": r["text"] if r["ok"] else "", "error": "" if r["ok"] else "the request failed"}
+               for u, r in zip(out["units"], out["results"])]
     return {"reactions": reactions, "tables": out["tables"], "pages": out["pages"], "seconds": out["seconds"],
-            "failed_requests": failed, "requests": len(out["results"])}
+            "failed_requests": failed, "requests": len(out["results"]), "answers": answers}
