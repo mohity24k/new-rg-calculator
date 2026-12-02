@@ -11,6 +11,7 @@ Docker. Nothing in this guide has been deployed for you: each section lists the 
 | `GMS_DATA_DIR` | Folder for the feedback database and the lookup caches | `/data` in the image |
 | `GMS_VLM_BASE_URL` | OpenAI-compatible address of the extraction model, for example `https://my-server.example/v1`. Empty = PDF extraction is not offered | empty |
 | `GMS_VLM_MODEL` | Model name that the server expects | `Qwen/Qwen2.5-VL-7B-Instruct` |
+| `GMS_VLM_THINKING_OFF` | `true` = ask the model not to "think" before answering (needed for models with a thinking mode, e.g. Qwen3.5 and later, Gemma 4). If the server refuses the option, the app stops sending it | off |
 | `GMS_VLM_API_KEY` | Key of the model server | `EMPTY` |
 | `GMS_ADMIN_TOKEN` | Token for the **Feedback data** download page. Empty = the page is switched off | empty |
 | `GMS_OFFLINE` | `1` = never call PubChem (bundled hazard data and caches only) | off |
@@ -102,6 +103,11 @@ docker run -p 7860:7860 -v gms-data:/data \
    at least `GMS_MAX_UPLOAD_MB`.
 
 ## Pointing the app at your Qwen server
+
+The quickest way is the Colab notebook `notebooks/colab_extraction_server.ipynb`. Choose a model preset in
+its first cell (Qwen2.5-VL-7B, Qwen3.5-9B, Qwen3.8-27B, or Gemma 4 31B / 26B-A4B); it checks that the model
+fits the GPU, starts the server, opens a tunnel, and prints the exact settings to paste into the app,
+including `GMS_VLM_MODEL` and `GMS_VLM_THINKING_OFF`. The steps below explain the same thing by hand.
 
 The app talks to any OpenAI-compatible server. Start the model, for example on a Colab A100 or
 a GPU server:

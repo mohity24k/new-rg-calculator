@@ -62,8 +62,9 @@ def build_request(unit: Unit, max_tokens: int) -> Request:
         content = prompt + "\n\nDOCUMENT TEXT:\n" + unit.text
     else:
         b64 = base64.b64encode(unit.png).decode()
-        content = [{"type": "text", "text": prompt},
-                   {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}}]
+        # the image before the instruction: recommended by Gemma 4 and harmless for Qwen
+        content = [{"type": "image_url", "image_url": {"url": f"data:image/png;base64,{b64}"}},
+                   {"type": "text", "text": prompt}]
     return Request(unit.unit_id, [{"role": "user", "content": content}], schema, max_tokens)
 
 
@@ -75,7 +76,7 @@ def chat_url(base_url: str) -> str:
 class HttpEngine:
     def __init__(self, base_url: str, model: str, api_key: str = "EMPTY", concurrency: int = 32,
                  timeout: float = 300, retries: int = 2, use_schema: bool = True,
-                 session: Optional[requests.Session] = None):
+                 session: Optional[requests.Session] = None, thinking_off: bool = False):
         self.url = chat_url(base_url)
         self.model = model
         self.api_key = api_key or "EMPTY"
@@ -83,6 +84,9 @@ class HttpEngine:
         self.timeout = timeout
         self.retries = max(0, int(retries))
         self.use_schema = use_schema
+        # Models with a "thinking" mode (Qwen3.5 and later, Gemma 4) are told not to think: extraction needs
+        # the JSON answer only. Sent only when asked for, because some APIs refuse unknown fields.
+        self.thinking_off = thinking_off
         self._lock = threading.Lock()
         self._local = threading.local()
         self._session = session
@@ -100,6 +104,8 @@ class HttpEngine:
         if with_schema and req.schema:
             p["response_format"] = {"type": "json_schema",
                                     "json_schema": {"name": "extraction", "schema": req.schema}}
+        if self.thinking_off:
+            p["chat_template_kwargs"] = {"enable_thinking": False}
         return p
 
     def call(self, req: Request) -> Result:
@@ -119,6 +125,10 @@ class HttpEngine:
                     continue
                 res.error, res.error_kind = f"{type(e).__name__}: {e}", TRANSPORT
                 break
+            if r.status_code == 400 and self.thinking_off and "chat_template_kwargs" in r.text:
+                with self._lock:              # server does not accept the thinking switch
+                    self.thinking_off = False
+                continue
             if r.status_code == 400 and with_schema and any(
                     k in r.text.lower() for k in ("response_format", "json_schema", "grammar", "structured")):
                 with self._lock:              # server does not support structured output

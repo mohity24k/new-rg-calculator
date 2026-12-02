@@ -30,6 +30,7 @@ class Settings:
     vlm_base_url: str          # OpenAI-compatible endpoint of the extraction model; "" = extraction not configured
     vlm_model: str
     vlm_api_key: str
+    vlm_thinking_off: bool     # send "enable_thinking: false" (models with a thinking mode)
     data_dir: Path             # feedback database and lookup caches
     offline: bool              # True: never call PubChem (bundled data and caches only)
     max_upload_mb: int
@@ -42,6 +43,7 @@ def load() -> Settings:
         vlm_base_url=_get("GMS_VLM_BASE_URL").strip(),
         vlm_model=_get("GMS_VLM_MODEL", "Qwen/Qwen2.5-VL-7B-Instruct").strip(),
         vlm_api_key=_get("GMS_VLM_API_KEY", "EMPTY"),
+        vlm_thinking_off=_flag("GMS_VLM_THINKING_OFF"),
         data_dir=Path(_get("GMS_DATA_DIR", "data/runtime")),
         offline=_flag("GMS_OFFLINE"),
         max_upload_mb=int(_get("GMS_MAX_UPLOAD_MB", "25")),

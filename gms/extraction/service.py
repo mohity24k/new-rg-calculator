@@ -142,7 +142,7 @@ def extract(pdf: bytes, file: str, first_page: int, last_page: int,
     cfg = xcfg.load_config()
     sv = cfg["server"]
     eng = HttpEngine(s.vlm_base_url, s.vlm_model, s.vlm_api_key, concurrency=sv["concurrency"],
-                     timeout=sv["timeout_s"], retries=sv["retries"])
+                     timeout=sv["timeout_s"], retries=sv["retries"], thinking_off=s.vlm_thinking_off)
     try:
         out = pipeline.extract_pdf(pdf, eng, cfg, range(first_page - 1, last_page), file=file, on_progress=on_progress)
     except ServerUnavailable:
