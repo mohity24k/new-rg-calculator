@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from gms import diagnosis, feedback, forms, scoring, settings, suggest
-from gms.chem import classify, hazard, names
+from gms.chem import classify, hazard, names, validity
 from gms.model import Reaction
 
 log = logging.getLogger("gms.ui")
@@ -86,6 +86,11 @@ def analysis() -> Optional[dict]:
         if reaction.reaction_class is None:
             reaction.reaction_class = detected[0]
         try:
+            valid = validity.check(reaction)
+        except Exception:                 # the check is advice; it must not stop the analysis
+            log.exception("validity check failed")
+            valid = None
+        try:
             findings = diagnosis.diagnose(reaction, score, store)
         except Exception:                 # the score card must still be shown
             log.exception("diagnosis failed")
@@ -100,7 +105,7 @@ def analysis() -> Optional[dict]:
     except OSError:
         pass
     a = {"key": key, "reaction": reaction, "score": score, "issues": issues, "detected_class": detected,
-         "findings": findings, "candidates": candidates}
+         "findings": findings, "candidates": candidates, "validity": valid}
     ss["analysis"] = a
     return a
 

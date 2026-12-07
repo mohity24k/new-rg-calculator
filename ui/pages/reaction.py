@@ -131,7 +131,7 @@ st.caption("One row per material. **Role** decides how the material counts: reac
            "balanced equation; everything else is auxiliary. Give the amount as mass, volume, moles or equivalents "
            "(1 equivalent = the moles of the limiting reactant). "
            "Tick **Limiting** for the limiting reactant. Add rows at the bottom of the table.")
-cols = [c for c in forms.COLUMNS if advanced or c not in forms.ADVANCED]
+cols = [c for c in forms.COLUMNS if (advanced or c not in forms.ADVANCED) and c not in forms.HIDDEN]
 edited = st.data_editor(
     ed["rows"], num_rows="dynamic", hide_index=True, width="stretch", key=f"materials_{v}", column_order=cols,
     column_config={
@@ -189,13 +189,16 @@ if st.button("Analyse", type="primary"):
                 "time_h": time_h, "reflux": reflux, "atmosphere": atmosphere, "activation": activation,
                 "extra_setups": extra, "price_category": price, "source": meta.get("source") or {"entry": "manual"},
                 "workup_steps": [s for s in steps_df["Step"].tolist() if isinstance(s, str)]}
-    reaction, problems = forms.reaction_from_rows(edited.to_dict("records"), new_meta)
+    records = edited.to_dict("records")
+    renamed = [str(x.get("Name")).strip() for x in records if forms.stale_structure(x)]
+    reaction, problems = forms.reaction_from_rows(records, new_meta)
     if problems:
         for p in problems:
             st.error(p)
     else:
         ss["editor"] = {"rows": edited.reset_index(drop=True), "meta": new_meta}
         state.set_reaction(reaction)
+        ss["renamed_structures"] = renamed
 
 # ---------------------------------------------------------------------------------------------
 # Review of the analysed record
@@ -206,6 +209,8 @@ if a:
     st.divider()
     st.subheader("Review: what the app understood")
     st.markdown(scheme.scheme_html(r), unsafe_allow_html=True)
+    if a.get("validity") is not None:
+        ui.validity_card(a["validity"])
     cls, how, why = a["detected_class"]
     label = classify.CLASSES.get(r.reaction_class, "Not one of the supported classes")
     st.markdown(f"**Reaction class:** {label}. " + (ui.md(why) if cls == r.reaction_class else "Set by you."))
@@ -224,6 +229,10 @@ if a:
                                 "Amount (mmol)": st.column_config.NumberColumn(format="%.4g"),
                                 "Equiv.": st.column_config.NumberColumn(format="%.3g"),
                                 "MW": st.column_config.NumberColumn(format="%.2f")})
+    renamed = ss.get("renamed_structures") or []
+    if renamed:
+        st.info("Renamed in the table, so the structure was looked up again from the new name: "
+                + ", ".join(ui.md(n) for n in renamed) + ". Check the drawing above.")
     for msg in a["issues"]:
         st.warning(ui.md(msg))
     for msg in score.warnings:
@@ -231,10 +240,7 @@ if a:
             st.warning(ui.md(msg))
     inferred = stoich.infer_coefficients([c.smiles for c in r.by_role("reactant")], r.product.smiles if r.product else None)
     current = [c.coefficient for c in r.by_role("reactant")]
-    if inferred and not inferred["covered"]:
-        st.warning("The product has more carbon atoms than the reactants supply. A reactant may be missing, or it "
-                   "has another role in the table (for example 'reagent').")
-    elif inferred and inferred["coefficients"] != current and all(x == 1 for x in current):
+    if inferred and inferred["coefficients"] != current and all(x == 1 for x in current):
         pairs = ", ".join(f"{n} x {ui.md(c.name)}" for n, c in zip(inferred["coefficients"], r.by_role("reactant")))
         st.info(f"Atom balance suggests these coefficients: {pairs}. The app does not change them for you. If "
                 "this is right, set the coefficients in the advanced columns and analyse again.")

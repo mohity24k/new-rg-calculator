@@ -1,0 +1,12 @@
+# Optional: atom mapping for the reaction validity check (gms/chem/validity.py).
+# RXNMapper (Schwaller et al., Sci. Adv. 2021, 7, eabe4166) ships its model weights inside the package
+# and runs locally; nothing is sent to a server. Without these packages the validity check still runs
+# its rule-based parts and reports the atom mapping as "not installed".
+#
+# Install the CPU build of PyTorch first (much smaller than the default CUDA build), then this file:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements-ml.txt
+rxnmapper==0.5.0
+rxn-chem-utils==1.6.0
+transformers==5.26.0
+torch==2.15.0

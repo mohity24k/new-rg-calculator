@@ -150,3 +150,20 @@ def test_roles_are_validated_in_the_model():
         Component("x", "solvent")
     r = Reaction(components=[Component("a", "reactant", mass_g=1.0), Component("p", "product")])
     assert Reaction.from_dict(r.to_dict()) == r and r.product.name == "p" and [c.name for c in r.inputs] == ["a"]
+
+
+def test_renamed_material_does_not_keep_the_old_structure():
+    """Regression: renaming a pre-filled row (e.g. benzylamine -> benzene) kept the hidden SMILES."""
+    from gms import examples, forms
+    r = examples.load("example-amide-hatu-dmf")
+    rows = forms.rows_from_reaction(r)
+    assert rows[0]["SMILES"] and rows[1]["SMILES"]
+    unchanged, _ = forms.reaction_from_rows([dict(x) for x in rows], forms.meta_from_reaction(r))
+    assert unchanged.components[0].smiles == rows[0]["SMILES"]          # untouched rows keep their structure
+    rows[0]["Name"], rows[1]["Name"] = "salicylic acid", "benzene"
+    rows[2]["Name"], rows[2]["SMILES"] = "my reagent", "CCO"             # renamed AND given a new structure
+    assert [forms.stale_structure(x) for x in rows[:3]] == [True, True, False]
+    rx, _ = forms.reaction_from_rows(rows, forms.meta_from_reaction(r))
+    assert rx.components[0].smiles is None and rx.components[1].smiles is None
+    assert rx.components[2].smiles == "CCO"
+    assert not forms.stale_structure(dict(forms.EMPTY_ROW, Name="x", SMILES="C"))   # typed by the user

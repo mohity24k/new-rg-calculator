@@ -106,6 +106,19 @@ h1 {letter-spacing:-0.02em;}
 .gms-mini .pill {color:#fff; font-weight:600; border-radius:999px; padding:2px 10px; font-size:0.85rem; align-self:center;}
 .gms-mini .note {font-size:0.82rem; color:#4b5563;}
 
+/* validity card */
+.gms-valid {border:1px solid #e3e8e5; border-left-width:5px; border-radius:10px; padding:12px 14px; margin:4px 0 12px;
+            background:#fff;}
+.gms-valid .hd {display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;}
+.gms-valid .pill {color:#fff; font-weight:600; border-radius:999px; padding:2px 10px; font-size:0.88rem;}
+.gms-valid .q {color:#4b5563; font-size:0.88rem;}
+.gms-valid ul {list-style:none; margin:0; padding:0;}
+.gms-valid li {display:flex; gap:8px; align-items:flex-start; margin:5px 0; font-size:0.9rem;}
+.gms-valid li b {font-weight:600;}
+.gms-valid .ic {flex:none; width:18px; height:18px; border-radius:50%; color:#fff; font-size:0.72rem; font-weight:700;
+                display:flex; align-items:center; justify-content:center; margin-top:1px;}
+.gms-valid .d {color:#4b5563; font-size:0.85rem;}
+
 /* reason lists */
 .gms-reasons h4 {font-size:0.95rem; margin:0.2rem 0 0.3rem; font-weight:600;}
 .gms-reasons ul {margin:0 0 0.8rem 0; padding-left:1.1rem;}
@@ -187,6 +200,27 @@ def verdict_banner(g: dict) -> None:
     score = f"Combined score {g['score']:.2f} of 1.00" if g["score"] is not None else "Not enough data for a combined score"
     st.markdown(f'<div class="gms-verdict" style="background:{colour}"><div class="t">{esc(g["label"])}</div>'
                 f'<div class="s">{esc(score)}</div></div>', unsafe_allow_html=True)
+
+
+VALIDITY_STYLE = {  # verdict -> (symbol, colour); the words carry the meaning, not the colour alone
+    "consistent": ("✓", "#1f7a4d"), "questionable": ("!", "#a86400"),
+    "inconsistent": ("✕", "#b3261e"), "unknown": ("–", "#6b7280")}
+LEVEL_STYLE = {"ok": ("✓", "#1f7a4d", "passed"), "warning": ("!", "#a86400", "warning"),
+               "error": ("✕", "#b3261e", "failed"), "skipped": ("–", "#6b7280", "not run")}
+
+
+def validity_card(v) -> None:
+    """The reaction validity check: verdict and one line per check."""
+    from ui.scheme import text
+    sym, colour = VALIDITY_STYLE[v.verdict]
+    rows = "".join(
+        f'<li><span class="ic" style="background:{LEVEL_STYLE[c.level][1]}" title="{LEVEL_STYLE[c.level][2]}">'
+        f'{LEVEL_STYLE[c.level][0]}</span><div><b>{text(c.title)}</b>'
+        + (f'<div class="d">{text(c.detail)}</div>' if c.detail else "") + '</div></li>' for c in v.checks)
+    st.markdown(f'<div class="gms-valid" style="border-left-color:{colour}"><div class="hd">'
+                f'<span class="pill" style="background:{colour}">{sym} {esc(v.label)}</span>'
+                f'<span class="q">Can the product come from these materials?</span></div><ul>{rows}</ul></div>',
+                unsafe_allow_html=True)
 
 
 def disclaimer() -> None:

@@ -1,0 +1,21 @@
+# Reaction validity check: can the product come from the materials entered?
+# The check warns; it never blocks the analysis (a new reaction can be right and still look odd).
+
+# Roles whose atoms can end up in the product. Solvents and catalysts are checked separately:
+# an element found only there gives a warning, not an error (e.g. methanol in an esterification).
+donor_roles: [reactant, reagent, base, additive]
+
+# Maximum common substructure between each reactant and the product (RDKit FMCS).
+mcs:
+  timeout_s: 2                      # per reactant
+  min_reactant_fraction: 0.3        # share of a reactant's heavy atoms found in the product, below: warning
+                                    # (not 0.5: a pinacol boronate loses 9 of its ~15 atoms in a Suzuki coupling)
+  min_product_coverage: 0.9         # share of the product's heavy atoms found in some reactant, below: warning
+  ignore_reactants_below_atoms: 2   # e.g. ammonia, water: too small for a meaningful comparison
+
+# Atom mapping with RXNMapper (Schwaller et al., Sci. Adv. 2021), used only if the optional
+# package is installed (requirements-ml.txt). Runs locally; nothing is sent anywhere.
+mapper:
+  enabled: true
+  min_confidence: 0.1               # below: warning (calibrated on the examples and on scrambled products)
+  max_smiles_length: 600            # longer reaction SMILES are not mapped (model input limit)

@@ -75,7 +75,16 @@ Written for chemists who use the tool. The same list is in the app on the page
   enter the name or the SMILES in the review step.
 - **Equivalents** mean moles divided by the moles of the limiting reactant.
 - **Full equation balancing.** Coefficients are 1 unless you set them. The app proposes
-  coefficients from a carbon balance and warns if the product has more carbon than the reactants.
+  coefficients from a carbon balance.
+- **Reaction validity check** (`gms/chem/validity.py`, thresholds in `config/validity.yaml`). It
+  checks that every element of the product is supplied, that the reactants can supply its carbon,
+  and that the product is largely built from the reactants (maximum common substructure); an
+  optional atom-mapping model (RXNMapper, `requirements-ml.txt`) adds a learned check. It warns and
+  never blocks. On 600 patent reactions (`python scripts/validate_validity.py`, seed 7) it caught
+  99.5-100% of wrong products and 91-97% of wrong reactants, and flagged 4.5% (amide), 8% (Suzuki)
+  and 15% (reductive amination) of the real reactions; many of those are incomplete records in the
+  text-mined data (a reactant missing, or a second step merged in). Rearrangements, atoms donated by
+  a reagent and multi-step one-pot procedures can be flagged although they are right.
 
 ## PDF extraction
 
