@@ -21,6 +21,13 @@ g = score.greenness
 st.markdown(f'<div class="gms-sub"><b>{scheme.text(r.name or "Unnamed reaction")}</b> · '
             f'{scheme.text(classify.CLASSES.get(r.reaction_class, "class not recognised"))}</div>', unsafe_allow_html=True)
 st.markdown(scheme.scheme_html(r, compact=True), unsafe_allow_html=True)
+v = a.get("validity")
+if v is not None and v.verdict in ("inconsistent", "questionable"):
+    first = next(c.title for c in v.checks if c.level in ("error", "warning"))
+    lead = ("The product cannot come from the materials entered" if v.verdict == "inconsistent"
+            else "The reaction check found something to look at")
+    st.warning(f"{lead} ({ui.md(first.lower())}). The metrics below may be meaningless until the reaction is "
+               "corrected. See the Reaction page for the details.")
 
 # --- verdict ---------------------------------------------------------------------------------
 sens = greenness.sensitivity(g)

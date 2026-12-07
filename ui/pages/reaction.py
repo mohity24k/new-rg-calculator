@@ -209,6 +209,8 @@ if a:
     st.divider()
     st.subheader("Review: what the app understood")
     st.markdown(scheme.scheme_html(r), unsafe_allow_html=True)
+    if a.get("validity") is not None:
+        ui.validity_card(a["validity"])
     cls, how, why = a["detected_class"]
     label = classify.CLASSES.get(r.reaction_class, "Not one of the supported classes")
     st.markdown(f"**Reaction class:** {label}. " + (ui.md(why) if cls == r.reaction_class else "Set by you."))
@@ -238,10 +240,7 @@ if a:
             st.warning(ui.md(msg))
     inferred = stoich.infer_coefficients([c.smiles for c in r.by_role("reactant")], r.product.smiles if r.product else None)
     current = [c.coefficient for c in r.by_role("reactant")]
-    if inferred and not inferred["covered"]:
-        st.warning("The product has more carbon atoms than the reactants supply. A reactant may be missing, or it "
-                   "has another role in the table (for example 'reagent').")
-    elif inferred and inferred["coefficients"] != current and all(x == 1 for x in current):
+    if inferred and inferred["coefficients"] != current and all(x == 1 for x in current):
         pairs = ", ".join(f"{n} x {ui.md(c.name)}" for n, c in zip(inferred["coefficients"], r.by_role("reactant")))
         st.info(f"Atom balance suggests these coefficients: {pairs}. The app does not change them for you. If "
                 "this is right, set the coefficients in the advanced columns and analyse again.")
