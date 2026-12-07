@@ -131,7 +131,7 @@ st.caption("One row per material. **Role** decides how the material counts: reac
            "balanced equation; everything else is auxiliary. Give the amount as mass, volume, moles or equivalents "
            "(1 equivalent = the moles of the limiting reactant). "
            "Tick **Limiting** for the limiting reactant. Add rows at the bottom of the table.")
-cols = [c for c in forms.COLUMNS if advanced or c not in forms.ADVANCED]
+cols = [c for c in forms.COLUMNS if (advanced or c not in forms.ADVANCED) and c not in forms.HIDDEN]
 edited = st.data_editor(
     ed["rows"], num_rows="dynamic", hide_index=True, width="stretch", key=f"materials_{v}", column_order=cols,
     column_config={
@@ -189,13 +189,16 @@ if st.button("Analyse", type="primary"):
                 "time_h": time_h, "reflux": reflux, "atmosphere": atmosphere, "activation": activation,
                 "extra_setups": extra, "price_category": price, "source": meta.get("source") or {"entry": "manual"},
                 "workup_steps": [s for s in steps_df["Step"].tolist() if isinstance(s, str)]}
-    reaction, problems = forms.reaction_from_rows(edited.to_dict("records"), new_meta)
+    records = edited.to_dict("records")
+    renamed = [str(x.get("Name")).strip() for x in records if forms.stale_structure(x)]
+    reaction, problems = forms.reaction_from_rows(records, new_meta)
     if problems:
         for p in problems:
             st.error(p)
     else:
         ss["editor"] = {"rows": edited.reset_index(drop=True), "meta": new_meta}
         state.set_reaction(reaction)
+        ss["renamed_structures"] = renamed
 
 # ---------------------------------------------------------------------------------------------
 # Review of the analysed record
@@ -224,6 +227,10 @@ if a:
                                 "Amount (mmol)": st.column_config.NumberColumn(format="%.4g"),
                                 "Equiv.": st.column_config.NumberColumn(format="%.3g"),
                                 "MW": st.column_config.NumberColumn(format="%.2f")})
+    renamed = ss.get("renamed_structures") or []
+    if renamed:
+        st.info("Renamed in the table, so the structure was looked up again from the new name: "
+                + ", ".join(ui.md(n) for n in renamed) + ". Check the drawing above.")
     for msg in a["issues"]:
         st.warning(ui.md(msg))
     for msg in score.warnings:

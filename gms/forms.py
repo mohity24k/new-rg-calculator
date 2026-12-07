@@ -15,12 +15,17 @@ from gms.model import ROLES, Component, Reaction
 
 UNITS = ["g", "mg", "kg", "mL", "µL", "L", "mmol", "mol", "equiv", "mol%"]
 ROLE_CHOICES = [r.replace("_", " ") for r in ROLES]
-COLUMNS = ["Name", "Role", "Amount", "Unit", "Limiting", "SMILES", "MW", "Coefficient", "Benign", "Estimated"]
+COLUMNS = ["Name", "Role", "Amount", "Unit", "Limiting", "SMILES", "MW", "Coefficient", "Benign", "Estimated",
+           "Structure of"]
 ADVANCED = ["SMILES", "MW", "Coefficient", "Benign", "Estimated"]
+# Never shown: "Structure of" records which name (and which SMILES) a pre-filled structure belongs to,
+# so that a structure is not kept when the user renames the material (see stale_structure).
+HIDDEN = ["Structure of"]
+_SEP = "\x1f"
 MAX_ROWS = 60
 MAX_NAME = 200
 EMPTY_ROW = {"Name": "", "Role": "reactant", "Amount": None, "Unit": "g", "Limiting": False, "SMILES": "",
-             "MW": None, "Coefficient": 1.0, "Benign": False, "Estimated": False}
+             "MW": None, "Coefficient": 1.0, "Benign": False, "Estimated": False, "Structure of": ""}
 ATMOSPHERES = ["air", "nitrogen", "argon", "glove box"]
 ACTIVATIONS = ["thermal", "microwave", "ultrasound", "photochemical", "electrochemical"]
 EXTRA_SETUPS = ["Instruments for controlled addition of chemicals", "Pressure equipment (> 1 atm)",
@@ -61,8 +66,20 @@ def rows_from_reaction(reaction: Reaction) -> list[dict]:
         rows.append({"Name": c.name, "Role": c.role.replace("_", " "),
                      "Amount": round(amount, 6) if amount is not None else None, "Unit": unit,
                      "Limiting": bool(c.limiting), "SMILES": c.smiles or "", "MW": None,
-                     "Coefficient": float(c.coefficient), "Benign": bool(c.benign), "Estimated": bool(c.estimated)})
+                     "Coefficient": float(c.coefficient), "Benign": bool(c.benign), "Estimated": bool(c.estimated),
+                     "Structure of": f"{c.name}{_SEP}{c.smiles}" if c.smiles else ""})
     return rows
+
+
+def stale_structure(row: dict) -> bool:
+    """True if the row's SMILES was filled in for another name: the material was renamed in the
+    table but the (possibly hidden) SMILES column still holds the old structure. A SMILES the user
+    changed together with the name is kept."""
+    tag, smiles = row.get("Structure of"), row.get("SMILES")
+    if _missing(tag) or _missing(smiles):
+        return False
+    old_name, _, old_smiles = str(tag).partition(_SEP)
+    return str(row.get("Name") or "").strip() != old_name.strip() and str(smiles).strip() == old_smiles.strip()
 
 
 def meta_from_reaction(reaction: Reaction) -> dict:
@@ -101,7 +118,8 @@ def reaction_from_rows(rows: list[dict], meta: dict) -> tuple[Optional[Reaction]
             problems.append(f"'{name}': choose a unit.")
             continue
         c = Component(name=name, role=role, limiting=bool(r.get("Limiting")) and role in ("reactant", "reagent"),
-                      smiles=(str(r.get("SMILES")).strip() or None) if not _missing(r.get("SMILES")) else None,
+                      smiles=(str(r.get("SMILES")).strip() or None)
+                      if not (_missing(r.get("SMILES")) or stale_structure(r)) else None,
                       mw=_number(r.get("MW")) or None, coefficient=_number(r.get("Coefficient")) or 1.0,
                       benign=bool(r.get("Benign")), estimated=bool(r.get("Estimated")))
         if c.estimated:
