@@ -83,6 +83,18 @@ docker run -p 7860:7860 -v gms-data:/data \
 4. Add the environment variables from the table above under **Environment**.
 5. Add a **Disk** mounted at `/data` to keep the feedback.
 
+## Streamlit Community Cloud
+
+1. Deploy `app.py` from the repository and branch on share.streamlit.io. Cloud installs
+   `requirements.txt` (Python packages) and `packages.txt` (system packages).
+2. `packages.txt` installs Java (`default-jre-headless`). Without it OPSIN cannot run and every
+   name outside the built-in abbreviation table depends on PubChem, which often answers "server
+   busy"; names such as "salicylic acid" then stay unrecognised.
+3. After a merge that changes files in `gms/`, reboot the app (Manage app, then Reboot app). A
+   running app re-runs the page scripts but can keep old copies of `gms` modules in memory, which
+   shows as an AttributeError. The first start after a reboot reinstalls everything and takes
+   several minutes.
+
 ## A virtual machine (or any Docker host)
 
 1. Install Docker. Copy the repository to the machine and build the image as above, or build

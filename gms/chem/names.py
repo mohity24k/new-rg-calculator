@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
 import warnings
 from pathlib import Path
 from typing import Optional
@@ -159,24 +160,40 @@ class LookupFailed(Exception):
     """Transient failure (network, rate limit): the result must not be cached."""
 
 
+RETRY_DELAYS_S = (1.0, 3.0)      # PubChem answers 503 "server busy" often; two retries, then give up
+_sleep = time.sleep              # replaced in tests
+
+
 def pubchem_smiles(name: str) -> Optional[str]:
+    """SMILES from PubChem for a name; None if PubChem does not know it; LookupFailed if PubChem
+    could not be asked (network, or still busy after the retries)."""
+    return _pubchem_lookup(name)
+
+
+def _pubchem_lookup(name: str) -> Optional[str]:
     # POST keeps names with '/', '#', '?' or ',' intact (they break a URL path).
     url = ("https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/property/"
            "SMILES,ConnectivitySMILES,CanonicalSMILES/JSON")
-    try:
-        r = requests.post(url, data={"name": name}, timeout=10)
-    except requests.RequestException as e:
-        raise LookupFailed(str(e)) from e
-    if r.status_code in (400, 404):             # PubChem does not know this name
-        return None
-    if not r.ok:
-        raise LookupFailed(f"HTTP {r.status_code}")
-    try:
-        p = r.json()["PropertyTable"]["Properties"][0]
-    except (ValueError, KeyError, IndexError):
-        return None
-    return p.get("SMILES") or p.get("CanonicalSMILES") or p.get("ConnectivitySMILES")
-
+    for attempt in range(len(RETRY_DELAYS_S) + 1):
+        try:
+            r = requests.post(url, data={"name": name}, timeout=10)
+        except requests.RequestException as e:
+            error = LookupFailed(str(e))
+        else:
+            if r.status_code in (400, 404):         # PubChem does not know this name
+                return None
+            if r.ok:
+                try:
+                    p = r.json()["PropertyTable"]["Properties"][0]
+                except (ValueError, KeyError, IndexError):
+                    return None
+                return p.get("SMILES") or p.get("CanonicalSMILES") or p.get("ConnectivitySMILES")
+            error = LookupFailed(f"HTTP {r.status_code}")
+            if r.status_code not in (429, 500, 502, 503, 504):
+                raise error                          # not a temporary problem: do not retry
+        if attempt < len(RETRY_DELAYS_S):
+            _sleep(RETRY_DELAYS_S[attempt])
+    raise error
 
 
 # ---------------------------------------------------------------------------
@@ -194,6 +211,7 @@ class Resolver:
     def __init__(self):
         self.cache: dict[str, Optional[str]] = {}
         self.online = True
+        self.unreachable: set[str] = set()   # names whose last lookup failed for a temporary reason
         self._lock = threading.Lock()
 
     def load(self, path) -> None:
@@ -227,8 +245,12 @@ class Resolver:
                     transient = True
             s = canon(s) if s else None
             if s:
+                self.unreachable.discard(name)
                 return self._store(name, s)
-        if online and not transient:
+        if transient:
+            self.unreachable.add(name)       # not cached: asked again at the next analysis
+        elif online:
+            self.unreachable.discard(name)
             self._store(name, None)          # definitive miss: do not ask again
         return None
 

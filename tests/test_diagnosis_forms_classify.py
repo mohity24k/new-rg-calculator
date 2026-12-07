@@ -167,3 +167,51 @@ def test_renamed_material_does_not_keep_the_old_structure():
     assert rx.components[0].smiles is None and rx.components[1].smiles is None
     assert rx.components[2].smiles == "CCO"
     assert not forms.stale_structure(dict(forms.EMPTY_ROW, Name="x", SMILES="C"))   # typed by the user
+
+
+def test_pubchem_name_lookup_retries_when_busy(monkeypatch):
+    """PubChem often answers 503 'server busy'; the lookup retries before giving up. requests.post is
+    replaced by a fake server, so there is no network access (conftest also blocks pubchem_smiles)."""
+    import requests
+    from gms.chem import names
+
+    class R:
+        def __init__(self, code, body=None):
+            self.status_code, self.ok, self._b = code, code == 200, body
+
+        def json(self):
+            return self._b
+
+    answers = [R(503), R(503), R(200, {"PropertyTable": {"Properties": [{"SMILES": "OC(=O)c1ccccc1O"}]}})]
+    monkeypatch.setattr(names, "_sleep", lambda s: None)
+    monkeypatch.setattr(names.requests, "post", lambda *a, **k: answers.pop(0))
+    assert names._pubchem_lookup("salicylic acid") == "OC(=O)c1ccccc1O"
+
+    calls = []
+    monkeypatch.setattr(names.requests, "post", lambda *a, **k: calls.append(1) or R(503))
+    with pytest.raises(names.LookupFailed):
+        names._pubchem_lookup("salicylic acid")
+    assert len(calls) == 1 + len(names.RETRY_DELAYS_S)
+
+    def down(*a, **k):
+        raise requests.ConnectionError("offline")
+    monkeypatch.setattr(names.requests, "post", down)
+    with pytest.raises(names.LookupFailed):
+        names._pubchem_lookup("salicylic acid")
+    monkeypatch.setattr(names.requests, "post", lambda *a, **k: R(404))
+    assert names._pubchem_lookup("no such compound") is None
+
+
+def test_resolver_remembers_names_that_failed_only_temporarily(monkeypatch):
+    from gms.chem import names
+    monkeypatch.setattr(names, "opsin", lambda n: None)
+    r = names.Resolver()
+
+    def busy(n):
+        raise names.LookupFailed("HTTP 503")
+    monkeypatch.setattr(names, "pubchem_smiles", busy)
+    assert r.resolve("salicylic acid") is None
+    assert "salicylic acid" in r.unreachable and "salicylic acid" not in r.cache     # retried next time
+    monkeypatch.setattr(names, "pubchem_smiles", lambda n: "OC(=O)c1ccccc1O")
+    assert r.resolve("salicylic acid") == names.canon("OC(=O)c1ccccc1O")
+    assert "salicylic acid" not in r.unreachable

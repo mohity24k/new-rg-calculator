@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 from gms import examples, forms, settings
-from gms.chem import classify, stoich
+from gms.chem import classify, names, stoich
 from gms.extraction import classic, service
 from gms.metrics import ecoscale as es
 from gms.model import Reaction
@@ -221,7 +221,8 @@ if a:
     table = pd.DataFrame([{
         "Material": c.name, "Role": c.role.replace("_", " "), "Mass (g)": c.mass_g,
         "Amount (mmol)": c.moles * 1000 if c.moles else None, "Equiv.": c.equiv, "MW": c.mw,
-        "Structure": "recognised" if c.smiles else "not recognised",
+        "Structure": "recognised" if c.smiles else
+                     "lookup failed (PubChem busy)" if c.name in names.RESOLVER.unreachable else "not recognised",
         "How the mass was obtained": ("ESTIMATE. " if c.estimated else "") + (c.note or "as entered"),
     } for c in r.components])
     st.dataframe(table, hide_index=True, width="stretch",
@@ -229,6 +230,11 @@ if a:
                                 "Amount (mmol)": st.column_config.NumberColumn(format="%.4g"),
                                 "Equiv.": st.column_config.NumberColumn(format="%.3g"),
                                 "MW": st.column_config.NumberColumn(format="%.2f")})
+    busy = [c.name for c in r.components if not c.smiles and c.name in names.RESOLVER.unreachable]
+    if busy:
+        st.warning("The structure of " + ", ".join(ui.md(n) for n in busy) + " could not be looked up because "
+                   "PubChem did not answer (it is often busy). Select **Analyse** again in a minute, or give the "
+                   "SMILES in the advanced columns.")
     renamed = ss.get("renamed_structures") or []
     if renamed:
         st.info("Renamed in the table, so the structure was looked up again from the new name: "
