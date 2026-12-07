@@ -11,6 +11,7 @@ from gms.extraction import classic, service
 from gms.metrics import ecoscale as es
 from gms.model import Reaction
 from ui import components as ui
+from ui import scheme
 from ui import state
 
 state.init()
@@ -204,6 +205,7 @@ if a:
     r, score = a["reaction"], a["score"]
     st.divider()
     st.subheader("Review: what the app understood")
+    st.markdown(scheme.scheme_html(r), unsafe_allow_html=True)
     cls, how, why = a["detected_class"]
     label = classify.CLASSES.get(r.reaction_class, "Not one of the supported classes")
     st.markdown(f"**Reaction class:** {label}. " + (ui.md(why) if cls == r.reaction_class else "Set by you."))

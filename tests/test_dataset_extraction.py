@@ -431,3 +431,57 @@ def test_product_field_is_merged_into_the_components():
     old = sc.reactions_from_answer({"reactions": [{"components": [reactant], "conditions": {}}]})[0]
     assert [c["name"] for c in old["components"]] == ["4-chloro-3-methoxyaniline"]
     assert sc.is_generic("title compound") and sc.is_generic("the desired product") and not sc.is_generic("benzyl alcohol")
+
+
+# --- request layout and the thinking switch ---------------------------------------------------------
+
+def test_page_image_is_sent_before_the_instruction():
+    unit = pages.Unit("u", "procedure", "image", [1], png=b"\x89PNG fake")
+    content = engines.build_request(unit, 512).messages[0]["content"]
+    assert [part["type"] for part in content] == ["image_url", "text"]
+    assert content[1]["text"] == sc.PROCEDURE_PROMPT
+    text_unit = pages.Unit("t", "procedure", "text", [1], text="4-bromotoluene (0.6 mmol) ...")
+    assert isinstance(engines.build_request(text_unit, 512).messages[0]["content"], str)
+
+
+class _FakeSession:
+    """Records request bodies; answers 400 to the thinking switch if `refuse_thinking`."""
+
+    def __init__(self, refuse_thinking=False):
+        self.bodies, self.refuse = [], refuse_thinking
+
+    def post(self, url, json=None, headers=None, timeout=None):
+        self.bodies.append(json)
+
+        class R:
+            pass
+        r = R()
+        if self.refuse and "chat_template_kwargs" in json:
+            r.status_code, r.ok, r.text = 400, False, '{"error": "unrecognized field chat_template_kwargs"}'
+        else:
+            r.status_code, r.ok, r.text = 200, True, ""
+            r.json = lambda: {"choices": [{"message": {"content": '{"reactions": []}'}}], "usage": {}}
+        return r
+
+
+def test_thinking_switch_is_sent_only_when_asked_for_and_dropped_if_refused():
+    unit = pages.Unit("t", "procedure", "text", [1], text="x")
+    req = engines.build_request(unit, 512)
+    plain = _FakeSession()
+    assert engines.HttpEngine("http://x/v1", "m", session=plain).call(req).ok
+    assert "chat_template_kwargs" not in plain.bodies[0]                      # default: not sent
+    on = _FakeSession()
+    assert engines.HttpEngine("http://x/v1", "m", session=on, thinking_off=True).call(req).ok
+    assert on.bodies[0]["chat_template_kwargs"] == {"enable_thinking": False}
+    refusing = _FakeSession(refuse_thinking=True)
+    eng = engines.HttpEngine("http://x/v1", "m", session=refusing, thinking_off=True)
+    assert eng.call(req).ok and eng.thinking_off is False                     # dropped once, then retried
+    assert "chat_template_kwargs" in refusing.bodies[0] and "chat_template_kwargs" not in refusing.bodies[1]
+
+
+def test_thinking_setting_is_read_from_the_server_settings(monkeypatch):
+    from gms import settings
+    monkeypatch.delenv("GMS_VLM_THINKING_OFF", raising=False)
+    assert settings.load().vlm_thinking_off is False
+    monkeypatch.setenv("GMS_VLM_THINKING_OFF", "true")
+    assert settings.load().vlm_thinking_off is True

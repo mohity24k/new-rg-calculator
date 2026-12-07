@@ -1,11 +1,11 @@
 """Page 5: the original and chosen alternatives side by side, and the report export."""
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
-from gms import breakeven, greenness, report, scoring
+from gms import breakeven, diagnosis, greenness, report, scoring
 from gms.metrics import registry
+from ui import charts
 from ui import components as ui
 from ui import state
 
@@ -52,20 +52,27 @@ if chosen:
                "'(est.)' marks a value that depends on an estimated amount.")
 
 if len(cols) > 1:
-    axes = list(score.greenness["desirabilities"])
-    names = {"ae": "Atom economy", "rme": "RME", "pmi": "PMI", "ecoscale": "EcoScale", "hazard": "Hazard",
-             "solvent": "Solvent class"}
-    fig = go.Figure()
-    for label, s in cols.items():
-        d = s.greenness["desirabilities"]
-        vals = [100 * d.get(k, 0.0) for k in axes]
-        fig.add_trace(go.Scatterpolar(r=vals + vals[:1], theta=[names[k] for k in axes] + [names[axes[0]]],
-                                      name=label[:40], fill="toself", opacity=0.55))
-    fig.update_layout(polar=dict(radialaxis=dict(visible=True, range=[0, 100])), height=460,
-                      margin=dict(t=30, b=30, l=40, r=40))
-    st.plotly_chart(fig, width="stretch")
-    st.caption("Each axis is the desirability of one part of the combined score: 100 = at or beyond the target, "
-               "0 = at or beyond the poor limit (config/scoring.yaml).")
+    st.markdown("**At a glance**")
+    labels = list(cols)
+    for col, label in zip(st.columns(len(labels)), labels):
+        with col:
+            i = labels.index(label)
+            st.markdown(charts.mini_score(label, cols[label].greenness, charts.SERIES[i % len(charts.SERIES)],
+                                          note=f"at {ui.fmt(yields[label])}% yield"), unsafe_allow_html=True)
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("**What each score is made of**")
+        fig = charts.compare_desirability_figure([(k, s.greenness) for k, s in cols.items()])
+        if fig is not None:
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        st.caption("Desirability of each part of the combined score: 1 = at or beyond the target, "
+                   "0 = at or beyond the poor limit (config/scoring.yaml).")
+    with right:
+        st.markdown("**Where the mass goes**")
+        fig = charts.stages_figure([(k, diagnosis.stage_breakdown(s)["by_stage"]) for k, s in cols.items()])
+        if fig is not None:
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        st.caption("PMI of each reaction split by process stage; the total is at the end of each bar.")
 
 st.subheader("Export the report")
 st.write("The report contains the reaction, all metrics, the hazard data and its sources, the diagnosis, every "

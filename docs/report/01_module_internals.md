@@ -108,6 +108,7 @@ A visitor of the app cannot see or change them.
 | Setting | Purpose | Default |
 |---|---|---|
 | `GMS_VLM_BASE_URL`, `GMS_VLM_MODEL`, `GMS_VLM_API_KEY` | Extraction model server | empty (extraction off), Qwen2.5-VL-7B, "EMPTY" |
+| `GMS_VLM_THINKING_OFF` | Ask a model with a "thinking" mode to answer directly | off |
 | `GMS_DATA_DIR` | Feedback database and caches | `data/runtime` (`/data` in Docker) |
 | `GMS_OFFLINE` | Never call PubChem | off |
 | `GMS_MAX_UPLOAD_MB`, `GMS_MAX_PDF_PAGES` | Upload limits | 25 MB, 80 pages |
@@ -721,13 +722,17 @@ Uploaded PDFs stay in memory and are not written to disk.
    "3a:"), so a procedure split over two pages stays together. Text is sent as text (exact numbers,
    fewer tokens); scanned pages are sent as images (1,280 px).
 3. **Requests** (`engines.py`). Up to 32 requests run at once (the server batches them). Each asks
-   for JSON in a fixed schema. If the server does not support the schema option, the engine
+   for JSON in a fixed schema. For an image, the page image comes before the instruction text (the order
+   Gemma 4 recommends). With `GMS_VLM_THINKING_OFF`, the request also asks the model not to think first;
+   a server that refuses this option gets the request again without it. If the server does not support the schema option, the engine
    switches it off once and repairs the JSON instead. Network errors and server errors are retried
    twice. If no request reaches the server, the whole run stops with "server unavailable".
 4. **Normalisation** (`schema.py`). Each reaction becomes a record: label (e.g. "3b"), components
    with role and stage, amounts (mol% → equivalents), conditions, work-up steps, purification.
    Water and aqueous solutions get role water; silica gets purification; drying agents get work-up.
-   Generic names ("aryl bromide", "3a") are marked as generic.
+   Generic names ("aryl bromide", "3a", "title compound") are marked as generic. The answer format
+   requires a separate `product` field (name, isolated amount), written before the components; it is
+   merged into the components, so the product is not lost when the model names it only in a heading.
 5. **General procedures.** A reaction that says "following General Procedure A" inherits the
    amounts, solvent, conditions and work-up it does not state, with a flag.
    A missing general procedure is also flagged.
