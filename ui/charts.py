@@ -164,3 +164,131 @@ def mini_score(label: str, g: dict, colour: Optional[str] = None, note: str = ""
             f'<div class="row"><span class="n">{s}</span><span class="of">combined score</span>'
             f'<span class="pill" style="background:{vcol}">{sym} {html.escape(word)}</span></div>'
             + (f'<div class="note">{_text(note)}</div>' if note else "") + '</div>')
+
+
+# --- diagnosis ------------------------------------------------------------------------------
+
+# Finding type: label and colour (categorical slots in fixed order; the type is also written out).
+FINDING_TYPES = {
+    "mass": ("Mass", SERIES[0]), "hazard": ("Hazard", SERIES[1]),
+    "efficiency": ("Efficiency", SERIES[2]), "process": ("Process", SERIES[3])}
+FINDING_TYPE = {"mass_hotspot": "mass", "workup_share": "mass", "dilute_reaction": "mass", "excess_reagent": "mass",
+                "hazard": "hazard", "wasteful_reagent": "efficiency", "low_yield": "efficiency",
+                "chromatography": "process", "harsh_conditions": "process", "special_setup": "process"}
+
+
+def finding_type(code: str) -> str:
+    return FINDING_TYPE.get(code, "process")
+
+
+def _signed2(g: float) -> str:
+    """Gain with a sign, but a gain that rounds to zero reads 0.00, not +0.00 or -0.00."""
+    return "0.00" if abs(g) < 0.005 else f"{g:+.2f}"
+
+
+def impact_figure(findings: list, current: Optional[float]) -> Optional[go.Figure]:
+    """One floating bar per finding: from the current combined score to the score after fixing only
+    that problem. The verdict zones are shaded behind, so it is visible what no single fix achieves."""
+    rows = [f for f in findings if f.greenness_gain is not None]
+    if current is None or not rows:
+        return None
+    v = config.load("scoring")["verdict"]
+    labels = [f"{i + 1}. {_short(f.title, 46)}" for i, f in enumerate(rows)]
+    fig = go.Figure()
+    for key, (name, colour) in FINDING_TYPES.items():
+        idx = [i for i, f in enumerate(rows) if finding_type(f.code) == key]
+        if not idx:
+            continue
+        gains = [rows[i].greenness_gain for i in idx]
+        fig.add_bar(y=[labels[i] for i in idx], x=[g if abs(g) > 0.004 else 0.004 for g in gains],
+                    base=[current] * len(idx), orientation="h", name=name, marker_color=colour, width=0.6,
+                    text=[_signed2(g) for g in gains], textposition="outside", cliponaxis=False,
+                    textfont=dict(color=TEXT, size=12),
+                    customdata=[[current + g, html.escape(rows[i].what_if or "")] for i, g in zip(idx, gains)],
+                    hovertemplate="%{y}<br>score %{base:.2f} → %{customdata[0]:.2f}<br>%{customdata[1]}<extra></extra>")
+    top = max(current + max(0.0, f.greenness_gain) for f in rows)
+    xmax = min(1.0, max(v["borderline_min"] + 0.08, top + 0.12))
+    for x0, x1, colour in ((0, v["borderline_min"], "#f6dcda"), (v["borderline_min"], v["green_min"], "#f5e6c8"),
+                           (v["green_min"], 1, "#d5eadf")):
+        fig.add_vrect(x0=x0, x1=x1, fillcolor=colour, opacity=0.45, line_width=0, layer="below")
+    fig.add_vline(x=current, line=dict(color=TEXT, width=2))
+    fig.add_annotation(x=current, y=1, yref="paper", yanchor="bottom", text=f"now {current:.2f}", showarrow=False,
+                       font=dict(size=12, color=TEXT))
+    if v["borderline_min"] <= xmax:
+        fig.add_annotation(x=v["borderline_min"], y=1, yref="paper", yanchor="bottom", text="borderline",
+                           showarrow=False, xanchor="left", font=dict(size=11, color=MUTED))
+    height = 150 + 34 * len(rows)
+    _layout(fig, height)
+    # legend under the axis title, so it never collides with the "now" and "borderline" labels on top
+    fig.update_layout(barmode="overlay", showlegend=True, margin=dict(t=30, b=80, l=8, r=40),
+                      legend=dict(orientation="h", y=-62 / (height - 110), yanchor="top", x=0,
+                                  font=dict(size=12, color=TEXT), traceorder="normal"))
+    fig.update_xaxes(range=[0, xmax], title_text="Combined score after fixing only this problem",
+                     title_font=dict(size=12, color=MUTED))
+    fig.update_yaxes(categoryorder="array", categoryarray=labels, autorange="reversed")
+    return fig
+
+
+def material_mass_figure(contributions: list, total_mass: float, hotspot_share: float) -> Optional[go.Figure]:
+    """One bar per material (largest first), coloured by process stage; share of the input mass on
+    each bar, hotspots (share >= hotspot_share) marked."""
+    rows = sorted((c for c in contributions if c["mass_g"] > 0), key=lambda c: -c["mass_g"])
+    if not rows or total_mass <= 0:
+        return None
+    stage = {k: (name, colour) for k, name, colour, _ in STAGES}
+    names = [_short(c["name"] + (" (est.)" if c["estimated"] else ""), 36) for c in rows]
+    fig = go.Figure()
+    for key, (name, colour) in stage.items():
+        idx = [i for i, c in enumerate(rows) if c["stage"] == key]
+        if not idx:
+            continue
+        shares = [rows[i]["mass_g"] / total_mass for i in idx]
+        fig.add_bar(y=[names[i] for i in idx], x=[rows[i]["pmi_contribution"] for i in idx], orientation="h",
+                    name=name, marker_color=colour, width=0.62,
+                    text=[f"<b>{100 * s:.0f}% · hotspot</b>" if s >= hotspot_share else f"{100 * s:.0f}%" for s in shares],
+                    textposition="outside", cliponaxis=False, textfont=dict(color=TEXT, size=12),
+                    customdata=[[rows[i]["mass_g"], 100 * s] for i, s in zip(idx, shares)],
+                    hovertemplate="%{y}: %{x:,.0f} kg/kg, %{customdata[0]:.3g} g (%{customdata[1]:.0f}% of the input)<extra></extra>")
+    _layout(fig, 90 + 28 * len(rows))
+    fig.update_layout(barmode="overlay", showlegend=True, margin=dict(t=34, b=36, l=8, r=90),
+                      legend=dict(orientation="h", y=1.0, yanchor="bottom", x=0, traceorder="normal",
+                                  font=dict(size=12, color=TEXT)))
+    fig.update_xaxes(title_text="Contribution to PMI (kg per kg of product)", title_font=dict(size=12, color=MUTED),
+                     tickformat=",.0f")
+    fig.update_yaxes(categoryorder="array", categoryarray=names, autorange="reversed")
+    return fig
+
+
+HAZARD_RAMP = ["#fbeae6", "#f4c4b8", "#e8907c", "#cf5a45", "#a8321f"]     # one hue, light to dark (1 -> 10)
+
+
+def hazard_heatmap(hazards: list) -> Optional[go.Figure]:
+    """Materials x (health, safety, environment), 1 (low) to 10 (severe); empty cells = no data."""
+    rows = [h for h in hazards if any(h.get(k) is not None for k in ("health", "safety", "environment"))]
+    if not rows:
+        return None
+    rows.sort(key=lambda h: -(h.get("worst") or 0))
+    cols = [("health", "Health"), ("safety", "Safety"), ("environment", "Environ.")]
+    z = [[h.get(k) for k, _ in cols] for h in rows]
+    names = [_short(h["name"], 30) for h in rows]
+    text = [[("" if v is None else f"{v:g}") for v in r] for r in z]
+    scale = [[i / (len(HAZARD_RAMP) - 1), c] for i, c in enumerate(HAZARD_RAMP)]
+    fig = go.Figure(go.Heatmap(z=z, x=[c for _, c in cols], y=names, zmin=1, zmax=10, colorscale=scale, xgap=2, ygap=2,
+                               text=text, texttemplate="%{text}", hoverongaps=False, showscale=True,
+                               colorbar=dict(title=dict(text="score", font=dict(size=11, color=MUTED)), thickness=10,
+                                             len=0.8, tickvals=[1, 4, 7, 10], tickfont=dict(size=11, color=MUTED)),
+                               hovertemplate="%{y} · %{x}: %{z}<extra></extra>"))
+    # dark cells get white numbers; light cells keep the text colour
+    fig.update_traces(textfont=dict(size=12))
+    for i, r in enumerate(z):
+        for j, v in enumerate(r):
+            if v is not None and v >= 7:
+                fig.add_annotation(x=cols[j][1], y=names[i], text=f"<b>{v:g}</b>", showarrow=False,
+                                   font=dict(color="white", size=12))
+                text[i][j] = ""
+    fig.data[0].text = text
+    _layout(fig, 70 + 30 * len(rows))
+    fig.update_layout(margin=dict(t=8, b=10, l=8, r=8))
+    fig.update_xaxes(side="top", showgrid=False, linecolor="rgba(0,0,0,0)", tickfont=dict(color=TEXT), tickangle=0)
+    fig.update_yaxes(autorange="reversed")
+    return fig

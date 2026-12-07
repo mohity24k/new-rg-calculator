@@ -195,6 +195,14 @@ def _decision(c) -> None:
         st.rerun()
 
 
+focus = ss.pop("alt_focus", None)                 # set by "See alternatives for this" on the Diagnosis page
+if focus:
+    hits = [c for c in cands if c.target in focus]
+    st.info(f"From the diagnosis: {len([c for c in hits if c.status == 'passed'])} alternative(s) for "
+            f"{ui.md(', '.join(focus[:3]))} passed the check"
+            + (f", {len([c for c in hits if c.status != 'passed'])} did not (listed under 'Considered, but not "
+               "suggested')." if any(c.status != "passed" for c in hits) else ".") + " They are opened below.")
+
 st.subheader(f"Alternatives that passed the check ({len(passed)})")
 if not passed:
     st.info("No alternative passed the no-regression check for this reaction. The candidates that were "
@@ -203,14 +211,15 @@ for i, c in enumerate(passed):
     d = ss["decisions"].get(c.id)
     mark = {"accept": " · accepted", "reject": " · rejected by you"}.get(d["decision"], "") if d else ""
     gain = f"combined score {ui.signed(c.greenness_gain)} at the original yield" if c.greenness_gain is not None else ""
-    with st.expander(f"{i + 1}. {ui.md(c.title)}  ({gain}){mark}", expanded=i == 0):
+    open_it = (c.target in focus) if focus else i == 0
+    with st.expander(f"{i + 1}. {ui.md(c.title)}  ({gain}){mark}", expanded=open_it):
         _candidate(c, True)
 
 st.subheader(f"Considered, but not suggested ({len(rejected) + len(skipped)})")
 st.caption("These candidates failed the no-regression check or could not be computed. They are not suggestions. "
            "They are listed so that you can see what was considered and why it was dropped.")
 for c in rejected:
-    with st.expander(f"{ui.md(c.title)}: rejected"):
+    with st.expander(f"{ui.md(c.title)}: rejected", expanded=bool(focus) and c.target in focus):
         st.error("Rejected: " + ui.md(c.reason))
         _candidate(c, False)
 for c in skipped:

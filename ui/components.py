@@ -119,6 +119,27 @@ h1 {letter-spacing:-0.02em;}
                 display:flex; align-items:center; justify-content:center; margin-top:1px;}
 .gms-valid .d {color:#4b5563; font-size:0.85rem;}
 
+/* diagnosis: summary tiles */
+.gms-tiles {display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin:4px 0 18px;}
+.gms-tile {border:1px solid #e3e8e5; border-top-width:4px; border-radius:12px; padding:12px 14px; background:#fff;
+           box-shadow:0 1px 2px rgba(27,36,32,0.04);}
+.gms-tile .l {font-size:0.80rem; color:#4b5563; text-transform:uppercase; letter-spacing:0.04em;}
+.gms-tile .v {font-size:1.45rem; font-weight:700; line-height:1.25; margin:4px 0 2px; overflow-wrap:anywhere;}
+.gms-tile .n {font-size:0.88rem; color:#4b5563;}
+
+/* diagnosis: finding cards */
+.gms-find {display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+.gms-find .rank {flex:none; width:24px; height:24px; border-radius:50%; background:#1b2420; color:#fff; font-size:0.8rem;
+                 font-weight:700; display:flex; align-items:center; justify-content:center;}
+.gms-find .type {color:#fff; font-size:0.75rem; font-weight:600; border-radius:999px; padding:1px 9px;}
+.gms-find .t {font-weight:600; font-size:1.02rem; flex:1 1 300px;}
+.gms-find .gain {font-weight:700; font-variant-numeric:tabular-nums; font-size:1rem; color:#1b2420;
+                 background:#eef2ef; border-radius:8px; padding:2px 8px;}
+.gms-deltas {display:flex; flex-wrap:wrap; gap:6px; margin:-4px 0 10px;}
+.gms-delta {font-size:0.82rem; border-radius:8px; padding:3px 8px; border:1px solid #e3e8e5; background:#fbfcfb;}
+.gms-delta.up b:last-child {color:#1f7a4d;}
+.gms-delta.down b:last-child {color:#b3261e;}
+
 /* reason lists */
 .gms-reasons h4 {font-size:0.95rem; margin:0.2rem 0 0.3rem; font-weight:600;}
 .gms-reasons ul {margin:0 0 0.8rem 0; padding-left:1.1rem;}
