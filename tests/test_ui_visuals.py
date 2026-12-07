@@ -1,0 +1,40 @@
+"""The reaction scheme and the score card visuals (no browser, no network)."""
+
+from gms import diagnosis, examples, greenness, scoring
+from gms.model import Component, Reaction
+from ui import charts, scheme
+
+
+def test_scheme_draws_structures_and_escapes_names():
+    r = Reaction(name="x", components=[
+        Component("[bad](https://evil.example) <script>", "reactant", mass_g=1, smiles="CC(=O)O"),
+        Component("unknown thing", "reactant", mass_g=1),
+        Component("HATU", "reagent", mass_g=1),
+        Component("DMF", "reaction_solvent", volume_ml=5),
+        Component("product", "product", mass_g=1, smiles="CC(=O)OC")], temperature_c=25, time_h=2)
+    h = scheme.scheme_html(r)
+    assert h.count("<svg") == 2                              # one reactant without a structure
+    assert "structure not recognised" in h
+    assert "<script>" not in h and "](https://evil.example)" not in h
+    assert "HATU" in h and "DMF" in h and "25 °C" in h and "2 h" in h
+
+
+def test_scheme_without_product_or_reactants():
+    h = scheme.scheme_html(Reaction(name="empty", components=[]))
+    assert "no reactant" in h and "no product" in h
+
+
+def test_score_card_visuals_for_an_example():
+    r, s, _ = scoring.prepare_and_score(examples.load("example-amide-hatu-dmf"))
+    g = s.greenness
+    hero = charts.score_hero(g, greenness.sensitivity(g))
+    assert f"{g['score']:.2f}" in hero and "Not green" in hero and "Capped" in hero
+    fig = charts.desirability_figure(g)
+    assert fig is not None and len(fig.data[1].x) == len(g["desirabilities"])
+    stages = charts.stage_figure(diagnosis.stage_breakdown(s)["by_stage"], s.metrics["pmi"])
+    assert stages is not None and abs(sum(t.x[0] for t in stages.data) - s.metrics["pmi"]) < 1e-6 * s.metrics["pmi"]
+
+
+def test_score_hero_without_a_score():
+    g = {"score": None, "verdict": "unknown", "caps": []}
+    assert "not enough data" in charts.score_hero(g, None)

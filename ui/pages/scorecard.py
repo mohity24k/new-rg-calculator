@@ -4,9 +4,10 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from gms import greenness, precedents, scoring
+from gms import diagnosis, greenness, precedents, scoring
 from gms.chem import classify
 from gms.metrics import registry
+from ui import charts, scheme
 from ui import components as ui
 from ui import state
 
@@ -17,13 +18,16 @@ if a is None:
     st.stop()
 r, score = a["reaction"], a["score"]
 g = score.greenness
-st.caption(f"{ui.md(r.name or 'Unnamed reaction')} · {classify.CLASSES.get(r.reaction_class, 'class not recognised')}")
+st.markdown(f'<div class="gms-sub"><b>{scheme.text(r.name or "Unnamed reaction")}</b> · '
+            f'{scheme.text(classify.CLASSES.get(r.reaction_class, "class not recognised"))}</div>', unsafe_allow_html=True)
+st.markdown(scheme.scheme_html(r, compact=True), unsafe_allow_html=True)
 
 # --- verdict ---------------------------------------------------------------------------------
-left, right = st.columns([1, 2])
+sens = greenness.sensitivity(g)
+left, right = st.columns([1, 1.25], gap="large")
 with left:
-    ui.verdict_banner(g)
-    sens = greenness.sensitivity(g)
+    st.markdown("**Combined score**")
+    st.markdown(charts.score_hero(g, sens), unsafe_allow_html=True)
     if sens:
         st.caption(f"Robustness: the verdict stays the same in {100 * sens['same_verdict_share']:.0f}% of "
                    f"{sens['samples']} random weightings (each weight varied by ±{100 * sens['spread']:.0f}%). "
@@ -31,6 +35,15 @@ with left:
     st.caption("The verdict is computed from the metrics below with weights and limits that are provisional "
                "defaults (see Methods and limitations). No model is involved.")
 with right:
+    st.markdown("**What the score is made of**")
+    fig = charts.desirability_figure(g)
+    if fig is not None:
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        st.caption("Each bar is one criterion on a 0–1 scale; ×n is its weight in the combined score. "
+                   "Hover a bar for the value and the limits.")
+
+left, right = st.columns([1, 1.25], gap="large")
+with left:
     if g["caps"]:
         st.markdown("**Cannot be called green because**")
         for x in g["caps"]:
@@ -45,6 +58,12 @@ with right:
             st.markdown(f"- {ui.md(x)}")
     for x in g["notes"]:
         st.caption(ui.md(x))
+with right:
+    fig = charts.stage_figure(diagnosis.stage_breakdown(score)["by_stage"], score.metrics.get("pmi"))
+    if fig is not None:
+        st.markdown("**Where the mass goes**")
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+        st.caption("Share of the process mass intensity from each stage. The Diagnosis page breaks it down by material.")
 
 # --- metrics ---------------------------------------------------------------------------------
 st.subheader("Metrics")
