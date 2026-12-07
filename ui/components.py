@@ -60,8 +60,12 @@ h1 {letter-spacing:-0.02em;}
                             border-top:6px solid transparent; border-bottom:6px solid transparent;}
 .gms-mol-missing {width:150px; height:90px; display:flex; align-items:center; justify-content:center; text-align:center;
                   border:1px dashed #c9d2cd; border-radius:8px; color:#6b7280; font-size:0.78rem; padding:6px;}
-.gms-scheme.compact .gms-sch-mol svg {max-width:150px;}
+.gms-scheme.compact .gms-sch-mol svg {max-width:118px;}
+.gms-scheme.compact .gms-sch-mol figcaption {font-size:0.74rem; max-width:130px;}
+.gms-scheme.compact {gap:4px 6px;}
 .gms-scheme.compact {padding:8px;}
+.gms-scheme.compact .gms-sch-arrow {min-width:96px; max-width:150px; font-size:0.74rem;}
+.gms-change {font-size:0.92rem; margin:2px 0 0;}
 
 /* score hero */
 .gms-hero {border:1px solid #e3e8e5; border-radius:14px; padding:16px 18px 14px; background:#ffffff;
@@ -86,6 +90,21 @@ h1 {letter-spacing:-0.02em;}
 .gms-hero .nz {background:#f6dcda;} .gms-hero .bz {background:#f5e6c8;} .gms-hero .gz {background:#d5eadf;}
 .gms-hero .rz {background:rgba(27,36,32,0.18);}
 .gms-hero .cap {margin-top:10px; font-size:0.82rem; font-weight:600; color:#b3261e;}
+
+/* changed materials in a scheme */
+.gms-chg {border-radius:4px; padding:0 3px; font-weight:600;}
+.gms-chg.new {background:#d5eadf; color:#14532d;}
+.gms-chg.old {background:#f6dcda; color:#7f1d1d; text-decoration:line-through; text-decoration-thickness:1.5px;}
+
+/* mini score heading (side-by-side) */
+.gms-mini {margin:0 0 8px;}
+.gms-mini .h {font-weight:600; font-size:0.98rem; display:flex; align-items:center; gap:6px;}
+.gms-mini .sw {display:inline-block; width:12px; height:12px; border-radius:3px; flex:none;}
+.gms-mini .row {display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-top:2px;}
+.gms-mini .n {font-size:1.9rem; font-weight:700; letter-spacing:-0.02em; font-variant-numeric:tabular-nums;}
+.gms-mini .of {color:#4b5563; font-size:0.85rem;}
+.gms-mini .pill {color:#fff; font-weight:600; border-radius:999px; padding:2px 10px; font-size:0.85rem; align-self:center;}
+.gms-mini .note {font-size:0.82rem; color:#4b5563;}
 
 /* reason lists */
 .gms-reasons h4 {font-size:0.95rem; margin:0.2rem 0 0.3rem; font-weight:600;}

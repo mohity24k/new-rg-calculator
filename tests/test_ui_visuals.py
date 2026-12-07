@@ -38,3 +38,20 @@ def test_score_card_visuals_for_an_example():
 def test_score_hero_without_a_score():
     g = {"score": None, "verdict": "unknown", "caps": []}
     assert "not enough data" in charts.score_hero(g, None)
+
+
+def test_side_by_side_marks_the_changed_materials():
+    from gms import suggest
+    r, s, _ = scoring.prepare_and_score(examples.load("example-amide-hatu-dmf"))
+    c = next(c for c in suggest.suggest(r, s) if c.status == "passed" and "DMF" in c.title)
+    old, new = scheme.changed_names(r, c.reaction)
+    assert "DMF" in old and new and "DMF" not in new
+    left = scheme.scheme_html(r, compact=True, marked=old, mark="old")
+    right = scheme.scheme_html(c.reaction, compact=True, marked=new, mark="new")
+    assert 'gms-chg old">DMF<' in left and 'gms-chg new"' in right
+    fig = charts.compare_desirability_figure([("Original", s.greenness), ("<a href='x'>alt</a>", c.score.greenness)])
+    assert len(fig.data) == 2 and "<a" not in fig.data[1].name
+    rows = charts.stages_figure([("Original", diagnosis.stage_breakdown(s)["by_stage"]),
+                                 ("Alternative", diagnosis.stage_breakdown(c.score)["by_stage"])])
+    assert len(rows.data) == 3 and len(rows.data[0].x) == 2
+    assert "&lt;b&gt;" in charts.mini_score("<b>x</b>", s.greenness, charts.SERIES[0])

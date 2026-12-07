@@ -4,8 +4,9 @@ yield scenarios and the break-even yield, and can be accepted or rejected with a
 import pandas as pd
 import streamlit as st
 
-from gms import breakeven, feedback, scoring, suggest
+from gms import breakeven, diagnosis, feedback, scoring, suggest
 from gms.metrics import registry
+from ui import charts, scheme
 from ui import components as ui
 from ui import state
 
@@ -66,11 +67,46 @@ def _record(c, decision: str, comment: str) -> None:
         st.warning("Your decision is kept for this session and for the report, but it could not be saved on the server.")
 
 
+def _side_by_side(c) -> None:
+    """The original and the alternative next to each other: scheme with the changed materials
+    marked, score and verdict, desirability profile and PMI by stage."""
+    old, new = scheme.changed_names(r, c.reaction)
+    shown_roles = {"reactant", "reagent", "catalyst", "base", "additive", "reaction_solvent"}
+    in_scheme = any(x.role in shown_roles and x.name in (old | new) for x in r.components + c.reaction.components)
+    st.markdown(f"**Side by side** (the alternative at the original yield, {ui.fmt(y0)}%)")
+    left, right = st.columns(2, gap="medium")
+    with left:
+        st.markdown(charts.mini_score("Original", score.greenness, charts.SERIES[0]), unsafe_allow_html=True)
+        if in_scheme:
+            st.markdown(scheme.scheme_html(r, compact=True, marked=old, mark="old"), unsafe_allow_html=True)
+    with right:
+        st.markdown(charts.mini_score("This alternative", c.score.greenness, charts.SERIES[1]), unsafe_allow_html=True)
+        if in_scheme:
+            st.markdown(scheme.scheme_html(c.reaction, compact=True, marked=new, mark="new"), unsafe_allow_html=True)
+    st.markdown(f'<div class="gms-change"><b>Change:</b> <span class="gms-chg old">{scheme.text(c.target)}</span> → '
+                f'<span class="gms-chg new">{scheme.text(c.replacement)}</span></div>', unsafe_allow_html=True)
+    st.caption("Replaced materials are struck through on the left; new ones are highlighted on the right."
+               if in_scheme else "The change is in the work-up or purification; the reaction itself is unchanged.")
+    left, right = st.columns(2, gap="medium")
+    items = [("Original", score.greenness), ("This alternative", c.score.greenness)]
+    with left:
+        fig = charts.compare_desirability_figure(items)
+        if fig is not None:
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key=f"des_{c.id}")
+    with right:
+        fig = charts.stages_figure([("Original", diagnosis.stage_breakdown(score)["by_stage"]),
+                                    ("This alternative", diagnosis.stage_breakdown(c.score)["by_stage"])])
+        if fig is not None:
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key=f"stg_{c.id}")
+
+
 def _candidate(c, shown: bool) -> None:
     conf = ui.badge(f"confidence: {c.confidence}", ui.CONFIDENCE_COLOUR[c.confidence])
     kind = ui.badge(suggest.KIND_LABEL.get(c.kind, c.kind), "#374151")
     est = ui.est_badge() if c.assumptions else ""
     st.markdown(kind + conf + est, unsafe_allow_html=True)
+    if shown and c.score is not None and c.reaction is not None:
+        _side_by_side(c)
     if c.problem:
         st.markdown(f"**Why change it:** {ui.md(c.problem)}")
 

@@ -52,10 +52,14 @@ def text(x) -> str:
 _esc = text
 
 
-def _molecule(c) -> str:
+def _name(name: str, mark: Optional[str]) -> str:
+    return f'<span class="gms-chg {mark}">{_esc(name)}</span>' if mark else _esc(name)
+
+
+def _molecule(c, mark: Optional[str] = None) -> str:
     svg = structure_svg(c.smiles) if c.smiles else None
     pic = svg or '<div class="gms-mol-missing">structure not recognised</div>'
-    return f'<figure class="gms-sch-mol">{pic}<figcaption>{_esc(c.name)}</figcaption></figure>'
+    return f'<figure class="gms-sch-mol">{pic}<figcaption>{_name(c.name, mark)}</figcaption></figure>'
 
 
 def _conditions(r: Reaction) -> list[str]:
@@ -71,18 +75,28 @@ def _conditions(r: Reaction) -> list[str]:
     return out
 
 
-def scheme_html(r: Reaction, compact: bool = False) -> str:
+def scheme_html(r: Reaction, compact: bool = False, marked: frozenset = frozenset(),
+                mark: str = "new") -> str:
     """The scheme as one HTML block. Reactants and product are drawn; reagents, catalysts,
-    bases and additives are named above the arrow; reaction solvents and conditions below."""
+    bases and additives are named above the arrow; reaction solvents and conditions below.
+    Materials whose name is in `marked` are highlighted ("new": added; "old": replaced)."""
+    m = lambda name: mark if name in marked else None
     reactants = r.by_role("reactant")
     product = r.product
-    above = [c.name for c in r.by_role(*ABOVE)]
-    below = [c.name for c in r.by_role("reaction_solvent")] + _conditions(r)
-    left = '<span class="gms-sch-plus">+</span>'.join(_molecule(c) for c in reactants) or \
+    above = [_name(c.name, m(c.name)) for c in r.by_role(*ABOVE)]
+    below = [_name(c.name, m(c.name)) for c in r.by_role("reaction_solvent")] + [_esc(x) for x in _conditions(r)]
+    left = '<span class="gms-sch-plus">+</span>'.join(_molecule(c, m(c.name)) for c in reactants) or \
         '<div class="gms-mol-missing">no reactant</div>'
     right = _molecule(product) if product else '<div class="gms-mol-missing">no product</div>'
-    arrow = (f'<div class="gms-sch-arrow"><div class="a">{"<br>".join(map(_esc, above))}</div>'
+    arrow = (f'<div class="gms-sch-arrow"><div class="a">{"<br>".join(above)}</div>'
              '<div class="line"></div>'
-             f'<div class="b">{"<br>".join(map(_esc, below))}</div></div>')
+             f'<div class="b">{"<br>".join(below)}</div></div>')
     return (f'<div class="gms-scheme{" compact" if compact else ""}" aria-label="Reaction scheme">'
             f'{left}{arrow}{right}</div>')
+
+
+def changed_names(original: Reaction, edited: Reaction) -> tuple[frozenset, frozenset]:
+    """(names only in the original, names only in the edited copy), compared by name and role."""
+    a = {(c.name, c.role) for c in original.components}
+    b = {(c.name, c.role) for c in edited.components}
+    return frozenset(n for n, _ in a - b), frozenset(n for n, _ in b - a)
