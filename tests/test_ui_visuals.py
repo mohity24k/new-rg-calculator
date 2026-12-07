@@ -55,3 +55,33 @@ def test_side_by_side_marks_the_changed_materials():
                                  ("Alternative", diagnosis.stage_breakdown(c.score)["by_stage"])])
     assert len(rows.data) == 3 and len(rows.data[0].x) == 2
     assert "&lt;b&gt;" in charts.mini_score("<b>x</b>", s.greenness, charts.SERIES[0])
+
+
+def test_diagnosis_visuals_for_an_example():
+    r, s, _ = scoring.prepare_and_score(examples.load("example-amide-hatu-dmf"))
+    findings = diagnosis.diagnose(r, s)
+    assert findings
+    # every finding code maps to one of the four types shown on the page
+    assert {charts.finding_type(f.code) for f in findings} <= set(charts.FINDING_TYPES)
+    fig = charts.impact_figure(findings, s.greenness["score"])
+    bars = [t for t in fig.data if t.type == "bar"]
+    assert sum(len(t.y) for t in bars) == sum(f.greenness_gain is not None for f in findings)
+    assert all(b == s.greenness["score"] for t in bars for b in t.base)
+    assert not any(lbl in ("+0.00", "-0.00") for t in bars for lbl in t.text)
+    assert charts.impact_figure(findings, None) is None
+
+    total = s.totals["total_input_mass_g"]
+    mass = charts.material_mass_figure(s.contributions, total, 0.2)
+    labels = [lbl for t in mass.data for lbl in t.text]
+    assert sum(len(t.y) for t in mass.data) == sum(c["mass_g"] > 0 for c in s.contributions)
+    assert any("hotspot" in lbl for lbl in labels)
+    assert charts.material_mass_figure(s.contributions, 0, 0.2) is None
+
+    heat = charts.hazard_heatmap(s.hazards)
+    assert heat is not None and list(heat.data[0].x) == ["Health", "Safety", "Environ."]
+    assert charts.hazard_heatmap([]) is None
+
+
+def test_hazard_heatmap_escapes_names():
+    heat = charts.hazard_heatmap([{"name": "<b>x</b>", "health": 9, "safety": None, "environment": 2, "worst": 9}])
+    assert "<b>x</b>" not in list(heat.data[0].y)
