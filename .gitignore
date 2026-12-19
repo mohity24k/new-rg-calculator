@@ -6,3 +6,4 @@ data/ord_raw/
 .streamlit/secrets.toml
 .env
 *.tmp
+notebooks/*.pt
